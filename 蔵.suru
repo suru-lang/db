@@ -12,16 +12,19 @@
 # - `b の DBバイト列`: a byte sequence.
 # - `真 の DB真偽`: a truth value (1 and 0 in databases without one, such as SQLite).
 #
+# A date and time (the `日時` of 「時間」) goes in as a string: `d を DB日時にする` gives the UTC string 「2026-11-29 01:00:00」, and `v を DB日時取出する` reads it back as a 日時 in UTC.
+#
 # Every function that touches the database is an action. When it fails, it is a runtime error with the driver's reason, which `試行する` can catch.
 #
 # For driver authors: `DB駆動` is a record of the name and the open function. The open function is an action that takes 先 and gives a `DB接続`, which holds the functions of the database (execute, query, last id, close) and its `DB方言` (see "Writing a driver" in the README).
 「標準」 を 読み込んで 使う
+「時間」 を 読み込む
 
 # A value in the database: `DB無` (NULL), `DB数`, `DB文字列`, `DBバイト列` or `DB真偽`.
 DB値 とは DB無 か DB数値 の DB数 か DB文字値 の DB文字列 か DBバイト値 の DBバイト列 か DB真偽値 の DB真偽
 
-# The differences between databases: the name, the character that quotes names, the column types (integer, decimal, string, bytes, truth value and auto-numbered primary key), and whether INSERT … RETURNING can be used.
-DB方言 とは DB方言名 と DB名囲み字 と DB整数型 と DB小数型 と DB文字列型 と DBバイト列型 と DB真偽型 と DB主鍵型 と DB返却句可 の 組
+# The differences between databases: the name, the character that quotes names, the column types (integer, decimal, string, bytes, truth value, date and time, and auto-numbered primary key), and whether INSERT … RETURNING can be used.
+DB方言 とは DB方言名 と DB名囲み字 と DB整数型 と DB小数型 と DB文字列型 と DBバイト列型 と DB真偽型 と DB日時型 と DB主鍵型 と DB返却句可 の 組
 
 # The result of a query: the column names and the rows.
 DB問合結果 とは DB結果列名群 と DB結果行群 の 組
@@ -35,12 +38,12 @@ DB駆動 とは DB駆動名 と DB開口 の 組
 
 # --- 方言 ---
 
-# The dialect of SQLite: names quoted with 「"」, no truth value type, no RETURNING.
-DBSQLite方言 とは 「SQLite」 と 「"」 と 「INTEGER」 と 「REAL」 と 「TEXT」 と 「BLOB」 と 「INTEGER」 と 「INTEGER PRIMARY KEY」 と 偽 の DB方言
-# The dialect of PostgreSQL: names quoted with 「"」, BOOLEAN, BIGSERIAL keys and RETURNING.
-DBPostgreSQL方言 とは 「PostgreSQL」 と 「"」 と 「BIGINT」 と 「DOUBLE PRECISION」 と 「TEXT」 と 「BYTEA」 と 「BOOLEAN」 と 「BIGSERIAL PRIMARY KEY」 と 真 の DB方言
-# The dialect of MySQL: names quoted with 「`」, BOOLEAN, AUTO_INCREMENT keys, no RETURNING.
-DBMySQL方言 とは 「MySQL」 と 「`」 と 「BIGINT」 と 「DOUBLE」 と 「TEXT」 と 「LONGBLOB」 と 「BOOLEAN」 と 「BIGINT AUTO_INCREMENT PRIMARY KEY」 と 偽 の DB方言
+# The dialect of SQLite: names quoted with 「"」, no truth value or date type (dates are TEXT), no RETURNING.
+DBSQLite方言 とは 「SQLite」 と 「"」 と 「INTEGER」 と 「REAL」 と 「TEXT」 と 「BLOB」 と 「INTEGER」 と 「TEXT」 と 「INTEGER PRIMARY KEY」 と 偽 の DB方言
+# The dialect of PostgreSQL: names quoted with 「"」, BOOLEAN, TIMESTAMP (UTC without a zone), BIGSERIAL keys and RETURNING.
+DBPostgreSQL方言 とは 「PostgreSQL」 と 「"」 と 「BIGINT」 と 「DOUBLE PRECISION」 と 「TEXT」 と 「BYTEA」 と 「BOOLEAN」 と 「TIMESTAMP」 と 「BIGSERIAL PRIMARY KEY」 と 真 の DB方言
+# The dialect of MySQL: names quoted with 「`」, BOOLEAN, DATETIME (UTC), AUTO_INCREMENT keys, no RETURNING.
+DBMySQL方言 とは 「MySQL」 と 「`」 と 「BIGINT」 と 「DOUBLE」 と 「TEXT」 と 「LONGBLOB」 と 「BOOLEAN」 と 「DATETIME」 と 「BIGINT AUTO_INCREMENT PRIMARY KEY」 と 偽 の DB方言
 
 # The table or column name quoted for the dialect (`"名前"` for SQLite and PostgreSQL, a backquoted name for MySQL).
 文字列 を DB方言 で DB名囲みする は 文字列
@@ -178,6 +181,28 @@ DB値 を DB真偽取出する は 真偽
 （v の DB真偽） を DB真偽取出する とは v
 （n の DB数） を DB真偽取出する とは n ≠ 0
 v を DB真偽取出する とは v を 「真偽」 で 形違中断する
+
+# --- 日時 ---
+
+# The date and time as a value for the database: the string 「2026-11-29 01:00:00」 in UTC (the UTC offset of the 日時 is applied, and the fraction of a second is dropped).
+# Every dialect reads this form: TEXT in SQLite, TIMESTAMP in PostgreSQL and DATETIME in MySQL (the column type is `方言 の DB日時型`).
+日時 を DB日時にする は DB値
+d を DB日時にする とは （（u を 時間内の日付文字列にする） + 「 」 + （u を 時間内の時刻文字列にする）） の DB文字列
+ただし u とは （d を 時間内の時刻にして 切捨する） を 時間内の世界日時にする
+
+# The date and time in the value, as a 日時 in UTC. A string is read like 「2026-11-29 01:00:00」 or 「2026-11-29T10:00:00+09:00」 (without an offset it is UTC),
+# and a number is the seconds since 1970-01-01 00:00:00 UTC. Another form, or a string that is not a date and time, is a runtime error.
+DB値 を DB日時取出する は 日時
+（s の DB文字列） を DB日時取出する とは
+  もし （s を 時間内の国際書式読取する） が
+    d の 成功 ならば d を 0 で 時差変更する
+    理由 の 失敗 ならば （「DB の値が日時ではありません(」 + 理由 + 「)」） を 中断する
+（n の DB数） を DB日時取出する とは n を 時間内の世界日時にする
+v を DB日時取出する とは v を 「日時」 で 形違中断する
+
+# Used inside the library: the same moment with the UTC offset z (in seconds).
+日時 を 数 で 時差変更する は 日時
+d を z で 時差変更する とは （d を 時間内の時刻にする） を z で 時間内の日時にする
 
 # --- トランザクション ---
 

@@ -52,6 +52,7 @@ To use PostgreSQL instead, write `「PostgreSQL」 を 読み込んで 使う` a
 6. **Transactions.** `db で 処理 を DB取引する` runs the action `処理` between BEGIN and COMMIT and gives its result. If `処理` fails with a runtime error, it runs ROLLBACK and fails with the same message (catchable with `試行する`).
 7. **Dialects.** A connection carries a `DB方言` (`db の DB方言値`) with the database's differences: the character that quotes names, the column types for integers, decimals, strings, byte strings, truth values and auto-numbered primary keys, and whether `INSERT … RETURNING` can be used. `DBSQLite方言`, `DBPostgreSQL方言` and `DBMySQL方言` are provided. `名前 を 方言 で DB名囲みする` quotes a table or column name (`"名前"`, or `` `名前` `` for MySQL). The O/R mapper uses these to build SQL.
 8. **Failures are runtime errors.** Drivers fail with the database's reason, catchable with `試行する`.
+9. **Dates and times go in as UTC strings.** `d を DB日時にする` turns a `日時` of 「時間」 into `「2026-11-29 01:00:00」 の DB文字列` in UTC (the UTC offset is applied and the fraction of a second is dropped). `v を DB日時取出する` turns it back into a `日時` in UTC. It also reads ISO 8601 strings like `「2026-11-29T10:00:00+09:00」` (UTC without an offset) and a `DB数` of seconds since 1970. A value it can't read is a runtime error. The column type is `方言 の DB日時型`: TEXT in SQLite, TIMESTAMP in PostgreSQL and DATETIME in MySQL. Every database stores and reads UTC in the same form without a time zone, so the same moment comes back whatever the time zone of the database or the session is (this is why it is not TIMESTAMPTZ). It uses `国際書式読取する` of 「時間」, so it needs a core that has it (the version after 0.13.2).
 
 ## Writing a driver
 
@@ -89,7 +90,6 @@ The tests use a fake driver that writes the SQL it receives to a file, so no dat
 
 - Reuse prepared statements, and read large results one row at a time
 - Named placeholders 「:名前」
-- Date and time values (`日時` of the standard library)
 - Connection pools for threads
 
 ## License
