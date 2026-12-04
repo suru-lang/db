@@ -54,6 +54,7 @@ To use PostgreSQL instead, write `「PostgreSQL」 を 読み込んで 使う` a
 8. **Failures are runtime errors.** Drivers fail with the database's reason, catchable with `試行する`.
 9. **Dates and times go in as UTC strings.** `d を DB日時にする` turns a `日時` of 「時間」 into `「2026-11-29 01:00:00」 の DB文字列` in UTC (the UTC offset is applied and the fraction of a second is dropped). `v を DB日時取出する` turns it back into a `日時` in UTC. It also reads ISO 8601 strings like `「2026-11-29T10:00:00+09:00」` (UTC without an offset) and a `DB数` of seconds since 1970. A value it can't read is a runtime error. The column type is `方言 の DB日時型`: TEXT in SQLite, TIMESTAMP in PostgreSQL and DATETIME in MySQL. Every database stores and reads UTC in the same form without a time zone, so the same moment comes back whatever the time zone of the database or the session is (this is why it is not TIMESTAMPTZ). It uses `国際書式読取する` of 「時間」, so it needs a core that has it (the version after 0.13.2).
 10. **Decimals keep their digits.** `d を DB十進にする` turns a `十進` of 「十進」 into `d の DB十進`, which drivers send as its digits (「1234.50」), and `v を DB十進取出する` gives a `十進` back from a `DB十進`, a `DB文字列` such as 「1234.50」 or a `DB数` (its shortest digits). The PostgreSQL and MySQL drivers read NUMERIC and DECIMAL values with a decimal point as `DB十進`, so amounts of money lose no digits on the way (a `DB数` is a double). `DB数取出する` still works on them and gives a 小数. The column type is `方言 で 桁 を DB十進型にする`: `NUMERIC(18,2)` in PostgreSQL, `DECIMAL(18,2)` in MySQL and TEXT in SQLite, which has no exact decimal type. A `十進` holds at most 18 digits, so a longer NUMERIC is read as a `DB文字列` instead of losing digits, and an integer one (like `sum` of an integer column) stays a `DB数`, which holds it exactly. It needs a core with 「十進」 (the version after 0.14.0) and drivers that know `DB十進` (sqlite 0.5.0, postgresql 0.3.0 and mysql 0.3.0 or later).
+11. **Connection pools.** `先 を 駆動 で 4 に DB接続庫作成する` opens 4 connections in advance and gives a pool (`DB接続庫`). `庫 で （db を 受け取って db に 文 を DB実行する を 返すこと） を DB借用する` lends one connection to the function, runs the action it gives and returns the connection to the pool, even when the action fails (the same error is raised again). When every connection is lent, it waits until one comes back, so many threads (for example one per web request) can share a few connections. `庫 を DB接続庫閉鎖する` waits for the lent connections and closes all of them. A connection is used by one thread at a time. With SQLite, use one connection per file (writes from several connections can fail with 「database is locked」); `:memory:` is a different database for each connection.
 
 ## Writing a driver
 
@@ -91,7 +92,6 @@ The tests use a fake driver that writes the SQL it receives to a file, so no dat
 
 - Reuse prepared statements, and read large results one row at a time
 - Named placeholders 「:名前」
-- Connection pools for threads
 
 ## License
 
