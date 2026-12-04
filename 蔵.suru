@@ -22,6 +22,7 @@
 「標準」 を 読み込んで 使う
 「時間」 を 読み込む
 「十進」 を 読み込む
+「スレッド」 を 読み込む
 
 # A value in the database: `DB無` (NULL), `DB数`, `DB十進`, `DB文字列`, `DBバイト列` or `DB真偽`.
 DB値 とは DB無 か DB数値 の DB数 か DB十進値 の DB十進 か DB文字値 の DB文字列 か DBバイト値 の DBバイト列 か DB真偽値 の DB真偽
@@ -261,3 +262,48 @@ DB接続 で 文字列 を 取消失敗する は 甲 を 返す 入出力動作
 db で e を 取消失敗する とは 入出力手順
   db に 「ROLLBACK」 を DB実行する
   e を 失敗する
+
+# --- 接続庫(コネクションプール) ---
+
+# A connection pool: connections opened in advance, lent to one thread at a time. Make it with `DB接続庫作成する`, use it with `DB借用する` and close it with `DB接続庫閉鎖する`.
+DB接続庫 とは DB庫通路 と DB庫数 の 組
+
+# Opens n connections to 先 with the driver and gives the pool (a web server can lend one to each request).
+文字列 を DB駆動 で 数 に DB接続庫作成する は DB接続庫 を 返す 入出力動作
+先 を 駆動 で n に DB接続庫作成する とは 入出力手順
+  道 とは n で スレッド内の通路作成した 結果
+  開封群 とは （1 から n を 範囲にする） を （i を 受け取って 先 を 駆動 で DB開封する を 返すこと） で 写像する
+  接続群 とは 開封群 を 実行した 結果
+  （接続群 の それぞれ を 道 へ スレッド内の通路送信する） を 実行する
+  道 と n の DB接続庫 を 結果にする
+
+# Borrows a connection, runs 処理 with it and gives the result. The connection goes back to the pool even when 処理 fails (then the same error is raised). When every connection is lent, it waits until one comes back.
+DB接続庫 で （DB接続 を 受け取って 甲 を 返す 入出力動作 を 返すこと） を DB借用する は 甲 を 返す 入出力動作
+庫 で 処理 を DB借用する とは 入出力手順
+  道 とは 庫 の DB庫通路
+  db とは 道 から スレッド内の通路受信した 結果
+  作業 とは db を 処理する
+  r とは 作業 を 試行した 結果
+  db を 道 へ スレッド内の通路送信する
+  r を 借用終了する
+
+# Used inside the library: gives the value, or raises the error again.
+（甲 と 文字列） の 成否 を 借用終了する は 甲 を 返す 入出力動作
+r を 借用終了する とは
+  もし r が
+    v の 成功 ならば v を 結果にする
+    e の 失敗 ならば e を 失敗する
+
+# Closes every connection of the pool. It waits until all the lent connections come back.
+DB接続庫 を DB接続庫閉鎖する は 数 を 返す 入出力動作
+庫 を DB接続庫閉鎖する とは 入出力手順
+  道 とは 庫 の DB庫通路
+  閉鎖群 とは （1 から （庫 の DB庫数） を 範囲にする） を （i を 受け取って 道 から 一接続閉鎖する を 返すこと） で 写像する
+  閉鎖群 を 実行する
+  庫 の DB庫数 を 結果にする
+
+# Used inside the library: takes one connection from the channel and closes it.
+DB接続 の スレッド内の通路 から 一接続閉鎖する は 数 を 返す 入出力動作
+道 から 一接続閉鎖する とは 入出力手順
+  db とは 道 から スレッド内の通路受信した 結果
+  db を DB閉鎖する
